@@ -14,27 +14,48 @@ from . import state as state_mod
 from .jobs import parse, trial_key
 
 CSS = """
-:root{--bg:#f6f5f2;--fg:#1d1d1f;--muted:#6b6b70;--card:#fff;--line:#e3e1dc;--up:#1f7a4d;--down:#b3261e;--accent:#3553c7}
-@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#ececef;--muted:#9a9aa2;--card:#1d1d21;--line:#2c2c31;--up:#4cc38a;--down:#ff7b72;--accent:#8ea2ff}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
-main{max-width:720px;margin:0 auto;padding:24px 16px}h1{font-size:1.5rem;margin:0 0 4px}p.lead{color:var(--muted);margin:0 0 20px}
-.card{display:flex;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
-.card img{width:84px;height:126px;object-fit:cover;border-radius:8px;background:var(--line)}
-.meta{flex:1;min-width:0}.meta h2{font-size:1.05rem;margin:0 0 4px}.meta small{color:var(--muted)}
-form.inline{display:inline}button{font:inherit;border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:8px;padding:6px 12px;cursor:pointer;margin:8px 6px 0 0}
-button.on.up{border-color:var(--up);color:var(--up)}button.on.down{border-color:var(--down);color:var(--down)}
-a{color:var(--accent)}input{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;width:100%;margin:4px 0 12px;background:var(--card);color:var(--fg)}
-.note{color:var(--muted);font-size:.9rem}
-nav{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 18px}nav a{text-decoration:none}
-.card:target{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
-button.admin{border-style:dashed}.tag{font-size:.8rem;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:6px}
+:root{--bg:#0c0f1a;--fg:#eef0f8;--muted:#9aa1b8;--card:#151a2a;--card2:#1c2236;--line:#272e46;--up:#34d399;--down:#fb7185;
+--a1:#00a4dc;--a2:#aa5cc3;--grad:linear-gradient(135deg,var(--a1),var(--a2));--accent:#7cc8f0}
+*{box-sizing:border-box}
+body{margin:0;color:var(--fg);font:16px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;
+background:radial-gradient(1100px 480px at 0% -10%,rgba(0,164,220,.18),transparent 60%),radial-gradient(900px 420px at 110% 0%,rgba(170,92,195,.16),transparent 60%),var(--bg);background-attachment:fixed}
+main{max-width:760px;margin:0 auto;padding:22px 16px 60px}
+.brand{display:flex;align-items:center;gap:12px;margin:0 0 18px}
+.brand .logo{width:46px;height:46px;border-radius:14px;background:var(--grad);display:grid;place-items:center;font-size:24px;box-shadow:0 8px 24px rgba(0,164,220,.3)}
+.brand b{font-size:1.25rem;letter-spacing:-.01em}.brand small{display:block;color:var(--muted);font-size:.85rem}
+h1{font-size:1.6rem;margin:0 0 6px;letter-spacing:-.02em}h2{font-size:1.1rem}
+p.lead{color:var(--muted);margin:0 0 20px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 20px;background:var(--card);border:1px solid var(--line);padding:5px;border-radius:14px}
+nav a{flex:1;text-align:center;text-decoration:none;color:var(--muted);padding:9px 12px;border-radius:10px;white-space:nowrap}
+nav a b{font-weight:600}nav a:has(b){background:var(--grad);color:#fff}
+.card{display:flex;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:0 0 14px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.card img{width:96px;height:144px;object-fit:cover;border-radius:10px;background:var(--line);flex:none;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.meta{flex:1;min-width:0}.meta h2{margin:2px 0 4px}.meta h2 a{color:var(--fg);text-decoration:none}.meta h2 a:hover{color:var(--accent)}
+.meta small{color:var(--muted)}
+form.inline{display:inline}
+button{font:inherit;font-size:.95rem;border:1px solid var(--line);background:var(--card2);color:var(--fg);border-radius:999px;padding:8px 16px;cursor:pointer;margin:10px 6px 0 0}
+button:hover{border-color:#3b4466}
+button.up.on{background:rgba(52,211,153,.16);border-color:var(--up);color:var(--up);font-weight:600}
+button.down.on{background:rgba(251,113,133,.14);border-color:var(--down);color:var(--down);font-weight:600}
+button[type=submit]{background:var(--grad);border:0;color:#fff;font-weight:650;padding:12px 26px;box-shadow:0 6px 20px rgba(0,164,220,.25)}
+button.admin{border-style:dashed;color:var(--muted)}
+a{color:var(--accent)}
+label{display:block;color:var(--muted);font-size:.92rem}
+input{font:inherit;padding:11px 13px;border:1px solid var(--line);border-radius:11px;width:100%;margin:6px 0 14px;background:#0f1322;color:var(--fg);outline:none}
+input:focus{border-color:var(--a1);box-shadow:0 0 0 3px rgba(0,164,220,.2)}
+.login{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.note{color:var(--muted);font-size:.9rem}.login .note{color:var(--down)}
+.card:target{border-color:var(--a1);box-shadow:0 0 0 2px var(--a1)}
+.tag{font-size:.75rem;font-weight:600;color:var(--muted);background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:1px 7px;margin-left:8px;vertical-align:2px}
+@media (max-width:520px){.card img{width:80px;height:120px}h1{font-size:1.35rem}button{padding:8px 13px}}
 """
 
 
 def page(body):
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
             f'content="width=device-width,initial-scale=1"><title>Trials</title><style>{CSS}</style></head>'
-            f'<body><main>{body}</main></body></html>')
+            f'<body><main><div class="brand"><div class="logo">🎬</div><div><b>Trial Shows</b><small>Keep it or drop it - you decide</small></div></div>'
+            f'{body}</main></body></html>')
 
 
 DEEP_LINK = re.compile(r"(movie:)?\d+")   # a trial's state key, as the artwork QR codes link to it
@@ -47,10 +68,10 @@ def deep_link(t):
 def render_login(msg="", t=None):
     err = f'<p class="note">{html.escape(msg)}</p>' if msg else ""
     keep = f'<input type="hidden" name="t" value="{t}">' if deep_link(t) else ""
-    return page('<h1>Trial Shows</h1><p class="lead">Sign in with your Jellyfin account to vote.</p>'
+    return page('<div class="login"><h1>Sign in</h1><p class="lead">Use your Jellyfin username and password to vote.</p>'
                 f'{err}<form method="post" action="/login"><label>Username<input name="username" autocomplete="username"></label>'
                 '<label>Password<input type="password" name="password" autocomplete="current-password"></label>'
-                f'{keep}<button type="submit">Sign in</button></form>')
+                f'{keep}<button type="submit">Sign in</button></form></div>')
 
 
 def trials_view(cfg, c):
