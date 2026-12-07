@@ -19,7 +19,7 @@ CSS = """
 *{box-sizing:border-box}
 body{margin:0;color:var(--fg);font:16px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;
 background:radial-gradient(1100px 480px at 0% -10%,rgba(0,164,220,.18),transparent 60%),radial-gradient(900px 420px at 110% 0%,rgba(170,92,195,.16),transparent 60%),var(--bg);background-attachment:fixed}
-main{max-width:760px;margin:0 auto;padding:22px 16px 60px}
+main{max-width:980px;margin:0 auto;padding:22px 16px 60px}
 .brand{display:flex;align-items:center;gap:12px;margin:0 0 18px}
 .brand .logo{width:46px;height:46px;border-radius:14px;background:var(--grad);display:grid;place-items:center;font-size:24px;box-shadow:0 8px 24px rgba(0,164,220,.3)}
 .brand b{font-size:1.25rem;letter-spacing:-.01em}.brand small{display:block;color:var(--muted);font-size:.85rem}
@@ -47,7 +47,24 @@ input:focus{border-color:var(--a1);box-shadow:0 0 0 3px rgba(0,164,220,.2)}
 .note{color:var(--muted);font-size:.9rem}.login .note{color:var(--down)}
 .card:target{border-color:var(--a1);box-shadow:0 0 0 2px var(--a1)}
 .tag{font-size:.75rem;font-weight:600;color:var(--muted);background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:1px 7px;margin-left:8px;vertical-align:2px}
-@media (max-width:520px){.card img{width:80px;height:120px}h1{font-size:1.35rem}button{padding:8px 13px}}
+.head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.count{color:var(--muted);font-size:.9rem;background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:2px 10px}
+p.lead{margin:0 0 10px}
+nav{position:sticky;top:8px;z-index:5;backdrop-filter:blur(8px);align-items:center}
+nav form.out{margin-left:auto}nav form.out button{margin:0;padding:8px 14px;font-size:.88rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:12px;margin-top:14px}
+.grid .card{margin:0;padding:12px;gap:14px}
+.card img,.ph{width:72px;height:108px;border-radius:9px}.ph{flex:none;display:grid;place-items:center;font-size:1.6rem;background:var(--card2)}
+.meta h2{font-size:1.02rem;margin:0 0 4px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta .tag{margin:0 6px 4px 0;display:inline-block}
+.meta small{display:block;font-size:.84rem}.meta .dry{color:var(--accent)}.meta .over{color:var(--accent);margin-top:6px}
+.votes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.votes form{display:contents}
+.votes button{margin:0;padding:6px 12px;font-size:.88rem}
+button.link{background:none;border:0;color:var(--muted);padding:6px 4px;font-size:.82rem}button.link:hover{color:var(--fg)}
+.adm{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.adm button{white-space:nowrap}.adm form{display:contents}.adm button{margin:0;padding:3px 9px;font-size:.76rem}
+details.how{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:6px 0 0}
+details.how summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:.92rem}details.how p{color:var(--muted);margin:8px 0 2px;font-size:.92rem}
+form.rej{display:flex;align-items:center;gap:10px;margin:8px 0}form.rej button{margin:0;padding:4px 12px;font-size:.85rem}
+@media (max-width:520px){h1{font-size:1.3rem}nav a{padding:8px 6px;font-size:.88rem;flex:0 1 auto}nav a:has(b){flex:1}.long{display:none}nav{flex-wrap:nowrap}.brand small{display:none}}
 """
 
 
@@ -84,10 +101,24 @@ def trials_view(cfg, c):
 
 
 def nav(cfg, user, here):
-    links = [("/", "🗳️ On trial"), ("/rate", "👍 Rate what you watched")]
+    links = [("/", "🗳️ On trial"), ("/rate", '👍 Rate<span class="long"> what you watched</span>')]
     if cfg.is_admin(user):
-        links.append(("/admin/backup.zip", "⬇️ Download user backup"))
-    return "<nav>" + "".join(f'<a href="{h}">{"<b>" + l + "</b>" if h == here else l}</a>' for h, l in links) + "</nav>"
+        links.append(("/admin/backup.zip", '⬇️<span class="long"> Download user backup</span>'))
+    tabs = "".join(f'<a href="{h}">{"<b>" + l + "</b>" if h == here else l}</a>' for h, l in links)
+    return (f'<nav>{tabs}<form method="post" action="/logout" class="out">'
+            f'<button title="Signed in as {html.escape(user["name"])}">Sign out</button></form></nav>')
+
+
+def vote_form(action, iid, value, label, on, cls=""):
+    return (f'<form class="inline" method="post" action="{action}"><input type="hidden" name="item" value="{iid}">'
+            f'<input type="hidden" name="value" value="{value}"><button class="{"on " if on else ""}{value} {cls}">{label}</button></form>')
+
+
+def votes(action, iid, mine, up, down):
+    out = vote_form(action, iid, "up", up, mine is True) + vote_form(action, iid, "down", down, mine is False)
+    if mine is not None:
+        out += vote_form(action, iid, "clear", "✕ Clear", False, "link")
+    return f'<div class="votes">{out}</div>'
 
 
 def recent_titles(c, user):
@@ -106,16 +137,15 @@ def render_rate(cfg, c, user):
     cards = []
     for iid, (title, icon) in recent_titles(c, user).items():
         mine = c.jellyfin.likes(iid, user["id"])
-        def btn(value, label, on):
-            return (f'<form class="inline" method="post" action="/rate"><input type="hidden" name="item" value="{html.escape(iid)}">'
-                    f'<input type="hidden" name="value" value="{value}"><button class="{"on " if on else ""}{value}">{label}</button></form>')
-        cards.append(f'<div class="card"><img src="{pub}/Items/{html.escape(iid)}/Images/Primary?maxHeight=252" alt="">'
-                     f'<div class="meta"><h2>{icon} <a href="{pub}/web/#/details?id={html.escape(iid)}">{html.escape(title)}</a></h2>'
-                     f'<div>{btn("up", "👍 Liked it", mine is True)}{btn("down", "👎 Not for me", mine is False)}'
-                     f'{btn("clear", "Clear", False) if mine is not None else ""}</div></div></div>')
-    body = (nav(cfg, user, "/rate") + '<h1>Rate what you watched</h1><p class="lead">Your recent movies and shows. '
-            'A quick 👍/👎 helps decide what stays on the server.</p>')
-    return page(body + ("".join(cards) or '<p class="note">Nothing watched recently.</p>'))
+        e = html.escape(iid)
+        cards.append(f'<div class="card"><img src="{pub}/Items/{e}/Images/Primary?maxHeight=216" alt="" loading="lazy">'
+                     f'<div class="meta"><h2><a href="{pub}/web/#/details?id={e}">{html.escape(title)}</a></h2>'
+                     f'<small>{icon} {"Movie" if icon == "🎬" else "Show"}</small>'
+                     f'{votes("/rate", e, mine, "👍 Liked it", "👎 Not for me")}</div></div>')
+    body = (nav(cfg, user, "/rate") + '<div class="head"><h1>Rate what you watched</h1>'
+            f'<span class="count">{len(cards)} recent</span></div><p class="lead">A quick 👍/👎 on what you watched '
+            'lately helps decide what stays on the server.</p>')
+    return page(body + (f'<div class="grid">{"".join(cards)}</div>' if cards else '<p class="note">Nothing watched recently.</p>'))
 
 
 def latest_backup(cfg):
@@ -150,43 +180,43 @@ def render_page(cfg, c, user):
     pub = cfg.jellyfin_public_url.rstrip("/")
     cards = []
     for rec, jf in rows:
-        title = html.escape(rec["title"]) + ('<span class="tag">🎬 movie</span>' if rec.get("media") == "movie" else "") \
+        tags = ('<span class="tag">🎬 movie</span>' if rec.get("media") == "movie" else "") \
             + ('<span class="tag">requested</span>' if rec.get("kind") == "request" else "")
         over, key = "", html.escape(trial_key(rec))
         if admin:
             if rec.get("override"):
-                over = f'<br><small>Overruled by the admins: {rec["override"]["verdict"]} (applying)</small>'
+                over = f'<small class="over">Overruled by the admins: {rec["override"]["verdict"]} (applying)</small>'
             else:
-                over = "".join(f'<form class="inline" method="post" action="/override"><input type="hidden" name="key" value="{key}">'
-                               f'<input type="hidden" name="verdict" value="{v}"><button class="admin">{l}</button></form>'
-                               for v, l in (("keep", "✅ Admin: keep"), ("drop", "🗑️ Admin: drop")))
+                over = '<div class="adm">' + "".join(
+                    f'<form class="inline" method="post" action="/override"><input type="hidden" name="key" value="{key}">'
+                    f'<input type="hidden" name="verdict" value="{v}"><button class="admin">{l}</button></form>'
+                    for v, l in (("keep", "✅ Admin: keep"), ("drop", "🗑️ Admin: drop"))) + '</div>'
+        due = f'<small class="due">{html.escape(_deadline(cfg, rec))}</small>'
         if not jf:
-            cards.append(f'<div class="card" id="t-{key}"><div class="meta"><h2>{title}</h2><small>{html.escape(_deadline(cfg, rec))}</small><div>{over}</div></div></div>')
+            cards.append(f'<div class="card" id="t-{key}"><div class="ph">⏳</div><div class="meta">'
+                         f'<h2>{html.escape(rec["title"])}</h2>{tags}{due}{over}</div></div>')
             continue
         iid = html.escape(jf["Id"])
         mine = c.jellyfin.likes(jf["Id"], user["id"])
-        def btn(value, label, on):
-            return (f'<form class="inline" method="post" action="/vote"><input type="hidden" name="item" value="{iid}">'
-                    f'<input type="hidden" name="value" value="{value}"><button class="{"on " if on else ""}{value}">{label}</button></form>')
-        buttons = btn("up", "👍 Keep it", mine is True) + btn("down", "👎 Drop it", mine is False)
-        if mine is not None:
-            buttons += btn("clear", "Clear my vote", False)
-        dry = f'<br><small>Current outcome: {html.escape(rec["dry_run"])}</small>' if rec.get("dry_run") else ""
-        cards.append(f'<div class="card" id="t-{key}"><img src="{pub}/Items/{iid}/Images/Primary?maxHeight=252" alt="">'
-                     f'<div class="meta"><h2><a href="{pub}/web/#/details?id={iid}">{title}</a></h2>'
-                     f'<small>{html.escape(_deadline(cfg, rec))}</small>{dry}<div>{buttons}{over}</div></div></div>')
-    body = nav(cfg, user, "/") + (f'<h1>On Trial</h1><p class="lead">Hi {html.escape(user["name"])}. These are on a {cfg.window_days}-day trial: '
-            f'brand-new shows (all of season 1), new movies, and requests the admins sent here. Vote to keep each one '
-            'permanently (future seasons included) or drop it - the majority of people who tried it decides. ♥ Favorite in Jellyfin counts as two 👍. If you watch but don\'t vote, finishing it counts as a keep. '
-            'The admins can overrule a result.</p>')
-    body += "".join(cards) or '<p class="note">No shows on trial right now.</p>'
+        dry = f'<small class="dry">Current outcome: {html.escape(rec["dry_run"])}</small>' if rec.get("dry_run") else ""
+        cards.append(f'<div class="card" id="t-{key}"><img src="{pub}/Items/{iid}/Images/Primary?maxHeight=216" alt="" loading="lazy">'
+                     f'<div class="meta"><h2><a href="{pub}/web/#/details?id={iid}">{html.escape(rec["title"])}</a></h2>'
+                     f'{tags}{due}{dry}{votes("/vote", iid, mine, "👍 Keep it", "👎 Drop it")}{over}</div></div>')
+    body = nav(cfg, user, "/") + (
+        f'<div class="head"><h1>On Trial</h1><span class="count">{len(cards)} on trial</span></div>'
+        f'<p class="lead">Hi {html.escape(user["name"])} - vote 👍 keep or 👎 drop on each one before its time runs out.</p>'
+        f'<details class="how"><summary>How voting works</summary><p>These are on a {cfg.window_days}-day trial: '
+        'brand-new shows (all of season 1), new movies, and requests the admins sent here. Vote to keep each one '
+        'permanently (future seasons included) or drop it - the majority of people who tried it decides. ♥ Favorite in '
+        'Jellyfin counts as two 👍. If you watch but don\'t vote, finishing it counts as a keep. '
+        'The admins can overrule a result.</p></details>')
+    body += f'<div class="grid">{"".join(cards)}</div>' if cards else '<p class="note">No shows on trial right now.</p>'
     if admin:
         rejected = [r for r in st["shows"].values() if r.get("status") == "rejected" and r.get("tvdb")]
         if rejected:
-            body += "<h2>Rejected</h2>" + "".join(
-                f'<form method="post" action="/unreject"><input type="hidden" name="tvdb" value="{r["tvdb"]}">'
-                f'{html.escape(r["title"])} <button>Allow again</button></form>' for r in rejected)
-    body += '<form method="post" action="/logout"><button>Sign out</button></form>'
+            body += (f'<details class="how"><summary>Rejected shows ({len(rejected)}) - admins</summary>' + "".join(
+                f'<form method="post" action="/unreject" class="rej"><input type="hidden" name="tvdb" value="{r["tvdb"]}">'
+                f'<span>{html.escape(r["title"])}</span> <button>Allow again</button></form>' for r in rejected) + '</details>')
     return page(body)
 
 
