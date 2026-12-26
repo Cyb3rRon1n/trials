@@ -116,8 +116,21 @@ def brand_new(details, now, days):
 
 
 def is_season(rec):
-    """whole-season trial (weekly picks since whole-season trials); older trials have a fixed E01-0n"""
+    """season 1 trial (weekly picks): starts with the first episodes, see follow_viewers(); older trials have a fixed E01-0n"""
     return rec.get("trial_mode") == "season"
+
+
+def season1(episodes):
+    return sorted((e for e in episodes if e["seasonNumber"] == 1), key=lambda e: e["episodeNumber"])
+
+
+def wanted_eps(rec, episodes):
+    """the season 1 episodes the trial wants so far (all of it for trials from before rec["want"])"""
+    return season1(episodes)[:rec.get("want")]
+
+
+def missing_eps(rec, episodes, now):
+    return [e["id"] for e in wanted_eps(rec, episodes) if aired(e, now) and not e["hasFile"]]
 
 
 def aired(e, now):
@@ -144,25 +157,23 @@ def setup_trial(c, rec, episodes):
     return True
 
 
-def setup_season(c, rec, episodes, now):
-    """the whole of season 1 is on trial: all of it monitored (so episodes airing during the trial
-    download too), later seasons left off, and the aired ones searched now"""
-    s1 = [e for e in episodes if e["seasonNumber"] == 1]
-    if not s1:
+def setup_season(cfg, c, rec, episodes, now):
+    """a show starts with its first trial_episodes; follow_viewers() adds more as people watch"""
+    if not season1(episodes):
         rec["setup_done"] = False
         return False
-    sid, ids = rec["sonarr_id"], {e["id"] for e in s1}
+    rec.setdefault("want", cfg.trial_episodes)
+    ids = {e["id"] for e in wanted_eps(rec, episodes)}
     c.sonarr.set_monitored([e["id"] for e in episodes if e["id"] not in ids], False)
-    c.sonarr.monitor_season(sid, 1)   # season-level, so S1 episodes listed later get monitored too
-    c.sonarr.set_monitored(sorted(ids), True)
-    c.sonarr.search_episodes([e["id"] for e in s1 if aired(e, now)])
+    c.sonarr.set_monitored(sorted(ids), True)   # an episode that hasn't aired yet downloads when it does
+    c.sonarr.search_episodes(missing_eps(rec, episodes, now))
     rec["known_episode_ids"] = sorted(e["id"] for e in episodes)
     rec["setup_done"] = True
     return True
 
 
-def _setup(c, rec, episodes, now):
-    return setup_season(c, rec, episodes, now) if is_season(rec) else setup_trial(c, rec, episodes)
+def _setup(cfg, c, rec, episodes, now):
+    return setup_season(cfg, c, rec, episodes, now) if is_season(rec) else setup_trial(c, rec, episodes)
 
 
 def _notify_jellyfin(c, created=(), deleted=()):
@@ -284,8 +295,8 @@ def weekly_add(cfg, c, st, now, lines=None):
             "added_at": iso(now), "window_start": None, "status": "active", "dest": dest,
             "played": None, "setup_done": False, "dry_run": None, "trial_mode": "season"}
         skip.add(tvdb)
-        setup_season(c, rec, c.sonarr.episodes(s["id"]), now)
-        lines.append(f"trial added: {s['title']} (season 1) -> Trials library")
+        setup_season(cfg, c, rec, c.sonarr.episodes(s["id"]), now)
+        lines.append(f"trial added: {s['title']} (first {cfg.trial_episodes} episodes) -> Trials library")
         added += 1
     return lines
 
@@ -525,12 +536,76 @@ def like_threshold(n, available):
     return max(1, min(n, available))
 
 
+def if_visible(fn, item_id, user_id):
+    """fn's answer, or None when this user can't see the item (no library access / parental rating: Jellyfin
+    says 404) - they simply have no say; they must never stop the run for everyone"""
+    try:
+        return fn(item_id, user_id)
+    except ApiError as e:
+        if e.status != 404:
+            raise
+        return None
+
+
+NO_SAY = UserView(None, 0, 0)
+
+
+def _watched_to(c, jf_id, users):
+    """the furthest season 1 episode number anyone has started"""
+    top = 0
+    for u in users:
+        for e in if_visible(c.jellyfin.season1_episodes, jf_id, u["Id"]) or []:
+            d = e.get("UserData") or {}
+            if d.get("Played") or (d.get("PlaybackPositionTicks") or 0) > 0:
+                top = max(top, e.get("IndexNumberEnd") or e.get("IndexNumber") or 0)
+    return top
+
+
+def follow_viewers(cfg, c, st, now, lines=None):
+    """Weekly shows start with a few episodes: keep episodes_ahead more than the furthest one anybody
+    started. Only ever grows. Trials from before this get their unwatched rest switched off once."""
+    lines = [] if lines is None else lines
+    recs = [r for r in st["shows"].values() if not is_movie(r) and r.get("status") == "active" and is_season(r) and r.get("setup_done")]
+    if not recs:
+        return lines
+    series, index, users = {s["id"]: s for s in c.sonarr.series()}, c.jellyfin.series_index(), c.jellyfin.users()
+    tag, room = c.sonarr.tag_id(TAG), None
+    for rec in recs:
+        s = series.get(rec["sonarr_id"])
+        if not s or s.get("tvdbId") != rec["tvdb"] or tag not in s.get("tags", []):
+            continue   # daily_decide releases it
+        jf = index.get(s["path"].rstrip("/"))
+        seen = _watched_to(c, jf["Id"], users) if jf else 0
+        eps = c.sonarr.episodes(s["id"])
+        upto = sum(1 for e in season1(eps) if e["episodeNumber"] <= seen)
+        if "want" not in rec:
+            c.sonarr.monitor_season(s["id"], 1, False)
+            rec["want"] = cfg.trial_episodes
+            eps = c.sonarr.episodes(s["id"])
+        want = max(rec["want"], upto + cfg.episodes_ahead if upto else 0)
+        new = [e for e in season1(eps)[:want] if not e.get("monitored") and not e["hasFile"]]
+        if new:
+            if room is None:
+                room = not _low_space(cfg, c.sonarr.free_bytes(cfg.trials_root), "next episodes", lines)
+            if not room:
+                continue   # rec["want"] stays, so it is tried again
+            c.sonarr.set_monitored([e["id"] for e in new], True)
+            c.sonarr.search_episodes([e["id"] for e in new if aired(e, now)])
+            lines.append(f"{rec['title']}: " + (f"watched up to E{seen:02d}, " if seen else "") + "getting " + ", ".join(f"E{e['episodeNumber']:02d}" for e in new))
+        rec["want"] = want
+    return lines
+
+
 def request_views(c, jf_id, users, n, season1=False):
     """whole request / whole season 1: any episode counts; no vote + finished like_threshold() episodes = keep"""
     views, snapshot, total = [], {}, 0
     fetch = c.jellyfin.season1_episodes if season1 else c.jellyfin.all_episodes
     for u in users:
-        eps = [e for e in fetch(jf_id, u["Id"]) if e.get("IndexNumber") is not None]
+        found = if_visible(fetch, jf_id, u["Id"])
+        if found is None:
+            views.append(NO_SAY)
+            continue
+        eps = [e for e in found if e.get("IndexNumber") is not None]
         total = max(total, len(eps))
         data = [(e, e.get("UserData") or {}) for e in eps]
         watched = sum(1 for _, d in data if d.get("Played") or (d.get("PlaybackPositionTicks") or 0) > 0)
@@ -544,7 +619,10 @@ def movie_views(c, jf_id, users):
     """no vote: watched to the end = keep, started but abandoned = drop"""
     views, snapshot = [], {}
     for u in users:
-        d = c.jellyfin.user_data(jf_id, u["Id"])
+        d = if_visible(c.jellyfin.user_data, jf_id, u["Id"])
+        if d is None:
+            views.append(NO_SAY)
+            continue
         played, ticks = bool(d.get("Played")), int(d.get("PlaybackPositionTicks") or 0)
         views.append(UserView(c.jellyfin.likes(jf_id, u["Id"]), int(played or ticks > 0), int(played), bool(d.get("IsFavorite"))))
         snapshot[u["Id"]] = {"movie": _hist(d)}
@@ -554,7 +632,11 @@ def movie_views(c, jf_id, users):
 def user_views(c, jf_id, users, n):
     views, snapshot = [], {}
     for u in users:
-        eps = [e for e in c.jellyfin.season1_episodes(jf_id, u["Id"]) if 1 <= (e.get("IndexNumber") or 0) <= n]
+        found = if_visible(c.jellyfin.season1_episodes, jf_id, u["Id"])
+        if found is None:
+            views.append(NO_SAY)
+            continue
+        eps = [e for e in found if 1 <= (e.get("IndexNumber") or 0) <= n]
         data = [(e, e.get("UserData") or {}) for e in eps]
         watched = sum(1 for _, d in data if d.get("Played") or (d.get("PlaybackPositionTicks") or 0) > 0)
         finished = sum(1 for _, d in data if d.get("Played"))
@@ -672,20 +754,24 @@ def _open_window(cfg, c, rec, jf_id, users, now, lines, why="arrived"):
 
 
 def _arrival(cfg, c, rec, s, eps, index, users, now, lines, just_searched=False):
-    """a whole request / whole season 1 opens for voting once every aired episode is in - or after
+    """a whole request / a show's first episodes open for voting once every aired one is in - or after
     arrival_days with whatever arrived. Returns True when that's nothing at all: a weekly pick is then
     dropped; a request never is for being slow (it was asked for)."""
     if is_season(rec):
-        out = [e for e in eps if e["seasonNumber"] == 1 and aired(e, now)]
+        out = [e for e in season1(eps)[:cfg.trial_episodes] if aired(e, now)]
     else:
         out = [e for e in eps if e.get("monitored") and e["seasonNumber"] > 0 and aired(e, now)]
     have = [e for e in out if e["hasFile"]]
+    if is_season(rec) and not have:
+        out = [e for e in season1(eps) if aired(e, now)]   # only later ones came: still something to vote on
+        have = [e for e in out if e["hasFile"]]
     overdue = now - parse(rec["added_at"]) > timedelta(days=cfg.arrival_days)
     jf = index.get(s["path"].rstrip("/"))
-    if out and len(have) == len(out) or overdue and have:
+    complete = bool(out) and all(e["hasFile"] for e in out)
+    if complete or overdue and have:
         if not jf:
             lines.append(f"{rec['title']}: files present but Jellyfin hasn't indexed {s['path']} yet - waiting")
-        elif len(have) == len(out):
+        elif complete:
             _open_window(cfg, c, rec, jf["Id"], users, now, lines, "trial episodes arrived" if is_season(rec) else "request arrived")
         else:
             _open_window(cfg, c, rec, jf["Id"], users, now, lines, f"{len(have)}/{len(out)} episodes arrived")
@@ -694,7 +780,7 @@ def _arrival(cfg, c, rec, s, eps, index, users, now, lines, just_searched=False)
         return True
     if have != out and not just_searched:
         # aired episodes never come back via RSS, so retry the missing ones daily
-        c.sonarr.search_episodes([e["id"] for e in out if not e["hasFile"]])
+        c.sonarr.search_episodes(missing_eps(rec, eps, now) if is_season(rec) else [e["id"] for e in out if not e["hasFile"]])
     return False
 
 
@@ -736,6 +822,9 @@ def _decide_movie(cfg, c, rec, movies, movie_index, mtag, users, now, keeps, dro
         lines.append(f"{rec['title']}: not found in Jellyfin - decision postponed")
         return
     views, rec["played"] = movie_views(c, jf["Id"], users)
+    if not rec["played"]:
+        lines.append(f"{rec['title']}: no Jellyfin user can see it - decision postponed")
+        return
     verdict, likes, dislikes = decide(views, 1)
     (keeps if verdict == "keep" else drops).append((rec, m, f"{likes} like / {dislikes} dislike"))
 
@@ -780,7 +869,7 @@ def daily_decide(cfg, c, st, now, lines=None):
         eps = c.sonarr.episodes(s["id"])
         just_searched = False
         if not rec.get("setup_done"):
-            just_searched = _setup(c, rec, eps, now)
+            just_searched = _setup(cfg, c, rec, eps, now)
             eps = c.sonarr.episodes(s["id"])
         n = cfg.trial_episodes if is_request(rec) else trial_n(cfg, rec)
         if not is_request(rec) and (c.seerr.requested_since(rec["tmdb"], rec["added_at"]) or user_extended(rec, eps, n)):
@@ -810,6 +899,8 @@ def daily_decide(cfg, c, st, now, lines=None):
             if s["path"].rstrip("/") in index:
                 _mark_on_trial(cfg, c, rec, index[s["path"].rstrip("/")]["Id"], users, lines)
                 _tally(cfg, c, rec, index[s["path"].rstrip("/")]["Id"], users, now)
+            if is_season(rec) and not just_searched:
+                c.sonarr.search_episodes(missing_eps(rec, eps, now))   # not found when wanted: retry daily
             continue
         jf = index.get(s["path"].rstrip("/"))
         if not jf:
@@ -817,8 +908,8 @@ def daily_decide(cfg, c, st, now, lines=None):
             continue
         if is_request(rec) or is_season(rec):
             views, snap, n_eff = request_views(c, jf["Id"], users, n, is_season(rec))
-            if is_season(rec) and not any(snap.values()):
-                lines.append(f"{rec['title']}: Jellyfin doesn't show any season 1 episodes yet - decision postponed")
+            if not snap or is_season(rec) and not any(snap.values()):
+                lines.append(f"{rec['title']}: Jellyfin doesn't show any of its episodes yet - decision postponed")
                 continue
             rec["played"] = snap
             verdict, likes, dislikes = decide(views, n_eff)

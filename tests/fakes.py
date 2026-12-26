@@ -52,8 +52,11 @@ class FakeSonarr:
     def episodes(self, sid):
         return [dict(e) for e in self.eps.get(sid, [])]
 
-    def monitor_season(self, sid, season):
-        self.calls.append(("monitor_season", sid, season))
+    def monitor_season(self, sid, season, monitored=True):
+        self.calls.append(("monitor_season", sid, season, monitored))
+        for e in self.eps[sid]:
+            if e["seasonNumber"] == season:
+                e["monitored"] = monitored
 
     def set_monitored(self, ids, monitored):
         for eps in self.eps.values():
@@ -125,7 +128,12 @@ class FakeJellyfin:
     def series_index(self):
         return dict(self.index)
 
+    def _check(self, user_id):
+        if user_id in getattr(self, "blind", ()):   # Jellyfin 404s trials a user can't see
+            raise ApiError("GET /Shows/x/Episodes -> HTTP 404", 404)
+
     def season1_episodes(self, series_id, user_id):
+        self._check(user_id)
         return self.eps.get((series_id, user_id), [])
 
     def all_episodes(self, series_id, user_id):
@@ -135,6 +143,7 @@ class FakeJellyfin:
         return dict(self.movies)
 
     def user_data(self, item_id, user_id):
+        self._check(user_id)
         return self.udata.get((item_id, user_id), {})
 
     def taste_items(self, user_id):

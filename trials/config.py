@@ -20,7 +20,8 @@ class Config:
     ntfy_topic: str = ""
     quality_profile: str = "HD-1080p"
     trials_per_week: int = 3
-    trial_episodes: int = 3     # request trials + trials set up before half-season trials
+    trial_episodes: int = 3     # a weekly show starts with this many episodes; also how many finished = a like
+    episodes_ahead: int = 2     # once people watch, keep this many episodes after the furthest one started
     window_days: int = 21
     new_days: int = 30          # weekly picks: shows that premiered / movies released digitally this recently
     movies_per_week: int = 2    # weekly new-movie trials (needs Radarr)

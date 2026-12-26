@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from . import state as state_mod
 from .clients import Jellyfin, Ntfy, Radarr, Seerr, Sonarr
 from .config import Config
-from .jobs import Clients, daily_decide, iso, parse, weekly_add, weekly_add_movies
+from .jobs import Clients, daily_decide, follow_viewers, iso, parse, weekly_add, weekly_add_movies
 
 
 def build_clients(cfg):
@@ -57,12 +57,24 @@ def run_job(name, cfg, c, now):
     return lines
 
 
+def follow(cfg, c, now):
+    """every tick: the next episodes of shows people are watching (printed only, no notification)"""
+    lines = []
+    with state_mod.locked(cfg.state_path) as st:
+        try:
+            follow_viewers(cfg, c, st, now, lines)
+        finally:
+            for line in lines:
+                print(line, flush=True)
+
+
 def scheduler(cfg, c, stop):
     while not stop.is_set():
         try:
             now = datetime.now(timezone.utc)
             for name in due(now, state_mod.load(cfg.state_path)):
                 run_job(name, cfg, c, now)
+            follow(cfg, c, now)
         except Exception as e:
             print(f"trials scheduler error: {type(e).__name__}: {e}", flush=True)
         stop.wait(600)
