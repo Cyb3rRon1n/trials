@@ -30,7 +30,7 @@ def test_adds_top_n_eligible_and_skips_the_rest(tmp_path):
     assert rec["path"] == "/data/media/trials/Anime One" and rec["setup_done"] is True
     assert rec["trial_mode"] == "season" and "trial_n" not in rec
     assert st["shows"]["1005"]["dest"] == "/data/media/tv"
-    assert len(lines) == 2 and lines[0] == "trial added: Anime One (season 1) -> Trials library"
+    assert len(lines) == 2 and lines[0] == "trial added: Anime One (first 3 episodes) -> Trials library"
 
 
 def test_skips_shows_already_in_state(tmp_path):
@@ -104,7 +104,7 @@ def test_picks_follow_what_users_watch_like_and_favorite(tmp_path):
     c.jellyfin.taste = {"u1": [{"Type": "Series", "Genres": ["Crime"], "UserData": {"IsFavorite": True}},
                                {"Type": "Series", "Genres": ["Comedy"], "UserData": {"Likes": False, "Played": True}}]}
     lines = weekly_add(cfg, c, state.empty(), NOW)
-    assert lines == ["trial added: Crime Drama (season 1) -> Trials library"]
+    assert lines == ["trial added: Crime Drama (first 3 episodes) -> Trials library"]
 
 
 def test_genre_names_normalise():
@@ -125,7 +125,7 @@ def test_only_brand_new_shows_are_picked(tmp_path):
     assert sorted(st["shows"]) == ["1005"]
 
 
-def test_whole_season_1_is_monitored_and_aired_episodes_searched(tmp_path):
+def test_a_show_starts_with_its_first_three_episodes(tmp_path):
     cfg, c, st = setup(tmp_path)
     c.seerr.add_show(5, 1005, "Plain Show")
     c.sonarr.lookups[1005] = {"title": "Plain Show", "tvdbId": 1005}
@@ -139,9 +139,8 @@ def test_whole_season_1_is_monitored_and_aired_episodes_searched(tmp_path):
     weekly_add(cfg, c, st, NOW)
     sid = st["shows"]["1005"]["sonarr_id"]
     mon = {(e["seasonNumber"], e["episodeNumber"]): e["monitored"] for e in c.sonarr.eps[sid]}
-    assert [k for k, m in mon.items() if m] == [(1, n) for n in range(1, 7)]       # S2 stays off
-    assert ("monitor_season", sid, 1) in c.sonarr.calls                           # later S1 listings too
-    assert ("search", tuple(sid * 100 + i for i in range(1, 5))) in c.sonarr.calls   # E05-06 not aired yet
+    assert [k for k, m in mon.items() if m] == [(1, n) for n in range(1, 4)]       # just the first episodes; S2 stays off
+    assert ("search", tuple(sid * 100 + i for i in range(1, 4))) in c.sonarr.calls
 
 
 def test_movie_trial_in_state_does_not_break_the_show_add(tmp_path):

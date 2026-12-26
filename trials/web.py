@@ -206,7 +206,7 @@ def render_page(cfg, c, user):
         f'<div class="head"><h1>On Trial</h1><span class="count">{len(cards)} on trial</span></div>'
         f'<p class="lead">Hi {html.escape(user["name"])} - vote 👍 keep or 👎 drop on each one before its time runs out.</p>'
         f'<details class="how"><summary>How voting works</summary><p>These are on a {cfg.window_days}-day trial: '
-        'brand-new shows (all of season 1), new movies, and requests the admins sent here. Vote to keep each one '
+        f'brand-new shows (the first {cfg.trial_episodes} episodes, and more as people keep watching), new movies, and requests the admins sent here. Vote to keep each one '
         'permanently (future seasons included) or drop it - the majority of people who tried it decides. ♥ Favorite in '
         'Jellyfin counts as two 👍. If you watch but don\'t vote, finishing it counts as a keep. '
         'The admins can overrule a result.</p></details>')

@@ -98,12 +98,12 @@ class Sonarr(Arr):
     def episodes(self, sid):
         return self.http.call("GET", "/episode", {"seriesId": sid})
 
-    def monitor_season(self, sid, season):
-        """monitor a whole season at series level - Sonarr then monitors its episodes, including ones listed later"""
+    def monitor_season(self, sid, season, monitored=True):
+        """switch a whole season on or off at series level - Sonarr applies it to its episodes, including ones listed later"""
         s = self.get_series(sid)
         for x in s["seasons"]:
             if x["seasonNumber"] == season:
-                x["monitored"] = True
+                x["monitored"] = monitored
         self.http.call("PUT", f"/series/{sid}", body=s)
 
     def set_monitored(self, ids, monitored):

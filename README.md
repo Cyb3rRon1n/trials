@@ -11,9 +11,10 @@ title matches what users watch, 👍 and ♥ and half by trending position:
   there is none) in the last `NEW_DAYS` days.
 Nothing already in Sonarr/Radarr, rejected before, or trialled before is picked.
 
-**Trials.** A show's trial is the whole of season 1: all of it is monitored, so episodes airing
-during the trial download too. Everything sits in one mixed **On Trial** library. Voting opens once
-the movie, or every aired episode, is in; a show also opens after `ARRIVAL_DAYS` (14) with whatever
+**Trials.** A show starts with its first `TRIAL_EPISODES` (3) episodes. As people watch, the next ones
+follow: there are always `EPISODES_AHEAD` (2) more than the furthest episode anyone has started (checked
+every 10 minutes, season 1 only). Requests sent to the trials folder still come whole. Everything sits in
+one mixed **On Trial** library. Voting opens once the movie, or those first episodes, are in; a show also opens after `ARRIVAL_DAYS` (14) with whatever
 arrived, and is dropped if nothing has. Users vote 👍/👎 on a small page for `WINDOW_DAYS` (21) days:
 keep it permanently (a kept show follows future seasons too) or drop it. ♥ counts double; no vote but
 finished it (3 episodes, or all there were) counts as a keep. Kept titles move to their permanent
@@ -48,4 +49,4 @@ override a vote (Jellyfin administrators always can).
 - Manual `add`/`decide` via `docker exec` are safe while the service runs (state is file-locked).
 - Removing the `trial` tag from a series in Sonarr (or deleting the tag) hands that show back to
   you: it's never judged again.
-- Every Jellyfin user needs access to the Trials library, including users created later.
+- Users who can't see a trial (no library access, parental rating) simply have no say in it.
