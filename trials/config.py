@@ -33,6 +33,7 @@ class Config:
     tv_root: str = "/data/media/tv"
     anime_root: str = "/data/media/anime"
     drama_root: str = "/data/media/drama"
+    cartoons_root: str = ""               # animation that is not anime; empty = tv_root
     state_path: str = "/data/state.json"
     port: int = 8080
     # request trials: Seerr approvers pick these roots; movie trials need Radarr

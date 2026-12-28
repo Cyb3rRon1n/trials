@@ -52,7 +52,7 @@ def adopt_requests(cfg, c, st, now, lines=None):
             continue
         det = c.seerr.tv(s["tmdbId"]) if s.get("tmdbId") else {}
         dest = choose_destination([g["name"] for g in det.get("genres") or []], det.get("originCountry") or [],
-                                  cfg.tv_root, cfg.anime_root, cfg.drama_root)
+                                  cfg.tv_root, cfg.anime_root, cfg.drama_root, cfg.cartoons_root)
         if tag not in s.get("tags", []):
             c.sonarr.add_tag(s["id"], tag)
         st["shows"][key] = {"tvdb": s["tvdbId"], "tmdb": s.get("tmdbId"), "title": s["title"], "sonarr_id": s["id"],
@@ -286,7 +286,7 @@ def weekly_add(cfg, c, st, now, lines=None):
         if not lookup:
             continue
         dest = choose_destination([g["name"] for g in det.get("genres") or []], det.get("originCountry") or [],
-                                  cfg.tv_root, cfg.anime_root, cfg.drama_root)
+                                  cfg.tv_root, cfg.anime_root, cfg.drama_root, cfg.cartoons_root)
         # anime releases use absolute numbering; as "standard" Sonarr matches other arcs' "E01"
         s = c.sonarr.add_series(lookup, profile, cfg.trials_root, tag,
                                 series_type="anime" if dest == cfg.anime_root else "standard")
