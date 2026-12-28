@@ -1,13 +1,15 @@
 DRAMA_COUNTRIES = {"KR", "CN", "TW", "JP"}
 
 
-def choose_destination(genres, origin, tv_root, anime_root, drama_root):
+def choose_destination(genres, origin, tv_root, anime_root, drama_root, cartoons_root=""):
     origin = set(origin)
     animated = "Animation" in genres
     if animated and "JP" in origin:
         return anime_root
     if not animated and origin & DRAMA_COUNTRIES:
         return drama_root
+    if animated and cartoons_root:
+        return cartoons_root
     return tv_root
 
 

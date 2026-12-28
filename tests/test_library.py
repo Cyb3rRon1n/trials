@@ -18,6 +18,13 @@ def test_western_animation_and_default_go_to_tv():
     assert choose_destination([], [], *R) == "/data/media/tv"
 
 
+def test_other_animation_goes_to_cartoons_when_set():
+    c = "/data/media/cartoons"
+    assert choose_destination(["Animation", "Comedy"], ["US"], *R, c) == c
+    assert choose_destination(["Animation"], ["JP"], *R, c) == "/data/media/anime"
+    assert choose_destination(["Crime"], ["GB"], *R, c) == "/data/media/tv"
+
+
 def test_ep_key():
     assert ep_key(1, 3) == "S01E03" and ep_key(12, 104) == "S12E104"
 
